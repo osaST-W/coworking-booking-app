@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import ru.oksei.coworking.models.Booking;
 import ru.oksei.coworking.models.Category;
@@ -27,7 +28,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_BOOKINGS = "bookings";
 
     public DatabaseHelper(Context context) {
-        super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        this(context, DATABASE_NAME);
+    }
+
+    DatabaseHelper(Context context, String databaseName) {
+        super(context, databaseName, null, DATABASE_VERSION);
+    }
+
+    @Override
+    public void onConfigure(SQLiteDatabase db) {
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override
@@ -87,10 +97,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_BOOKINGS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_WORKSPACES);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_CATEGORIES);
-        onCreate(db);
+        throw new IllegalStateException("Missing database migration from " + oldVersion + " to " + newVersion);
     }
 
     public List<Workspace> getAllWorkspaces(String categoryFilter) {
@@ -138,52 +145,64 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return list;
     }
 
-    // Проверка конфликтов (Overbooking Conflict Check 409)
-    public boolean hasBookingConflict(long workspaceId, String date, int startHour, int durationHours) {
-        int endHour = startHour + durationHours;
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery(
-                "SELECT start_time, duration_hours FROM " + TABLE_BOOKINGS +
-                        " WHERE workspace_id = ? AND booking_date = ? AND status = 'CONFIRMED'",
-                new String[]{String.valueOf(workspaceId), date}
-        );
-
-        if (cursor != null && cursor.moveToFirst()) {
-            do {
-                String existingTimeStr = cursor.getString(0); // e.g. "10:00"
-                int existingStart = Integer.parseInt(existingTimeStr.split(":")[0]);
-                int existingDuration = cursor.getInt(1);
-                int existingEnd = existingStart + existingDuration;
-
-                // Пересечение интервалов: max(start1, start2) < min(end1, end2)
-                if (Math.max(startHour, existingStart) < Math.min(endHour, existingEnd)) {
-                    cursor.close();
-                    return true; // Конфликт найден!
+    private boolean hasBookingConflict(SQLiteDatabase db, long workspaceId, String date,
+                                       String previousDate, int startHour, int durationHours) {
+        try (Cursor cursor = db.rawQuery(
+                "SELECT booking_date, start_time, duration_hours FROM " + TABLE_BOOKINGS
+                        + " WHERE workspace_id = ? AND booking_date IN (?, ?) AND status = 'CONFIRMED'",
+                new String[]{String.valueOf(workspaceId), date, previousDate})) {
+            int endHour = startHour + durationHours;
+            while (cursor.moveToNext()) {
+                int existingStart = Integer.parseInt(cursor.getString(1).split(":")[0]);
+                if (!date.equals(cursor.getString(0))) {
+                    // Older versions could create bookings that continued after midnight.
+                    existingStart -= 24;
                 }
-            } while (cursor.moveToNext());
-            cursor.close();
+                int existingEnd = existingStart + cursor.getInt(2);
+                if (Math.max(startHour, existingStart) < Math.min(endHour, existingEnd)) {
+                    return true;
+                }
+            }
         }
         return false;
     }
 
-    public long addBooking(long workspaceId, String date, String startTime, int durationHours, double totalPrice) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues cv = new ContentValues();
-        cv.put("workspace_id", workspaceId);
-        cv.put("booking_date", date);
-        cv.put("start_time", startTime);
-        cv.put("duration_hours", durationHours);
-        cv.put("total_price", totalPrice);
-        cv.put("status", "CONFIRMED");
+    /**
+     * Saves the requested slot. A null result means an overlapping booking already exists.
+     */
+    public Booking createBooking(Workspace workspace, String date, String previousDate,
+                                 int startHour, int durationHours) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransactionNonExclusive();
+        try {
+            long workspaceId = workspace.getId();
+            if (hasBookingConflict(db, workspaceId, date, previousDate, startHour, durationHours)) {
+                return null;
+            }
 
-        String createdAt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date());
-        cv.put("created_at", createdAt);
+            String startTime = String.format(Locale.ROOT, "%02d:00", startHour);
+            double totalPrice = workspace.getPricePerHour() * durationHours;
+            String status = "CONFIRMED";
+            String createdAt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date());
+            String qrPayload = "COWORK-PASS-" + UUID.randomUUID();
 
-        // QR Code content payload
-        String qrPayload = "COWORK-PASS-" + workspaceId + "-" + date + "-" + startTime + "-T" + System.currentTimeMillis();
-        cv.put("qr_code", qrPayload);
+            ContentValues values = new ContentValues();
+            values.put("workspace_id", workspaceId);
+            values.put("booking_date", date);
+            values.put("start_time", startTime);
+            values.put("duration_hours", durationHours);
+            values.put("total_price", totalPrice);
+            values.put("status", status);
+            values.put("created_at", createdAt);
+            values.put("qr_code", qrPayload);
 
-        return db.insert(TABLE_BOOKINGS, null, cv);
+            long bookingId = db.insertOrThrow(TABLE_BOOKINGS, null, values);
+            db.setTransactionSuccessful();
+            return new Booking(bookingId, workspaceId, workspace.getName(), workspace.getCategory(),
+                    date, startTime, durationHours, totalPrice, status, qrPayload, createdAt);
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public List<Booking> getAllBookings() {
@@ -221,7 +240,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues cv = new ContentValues();
         cv.put("status", "CANCELLED");
-        int rows = db.update(TABLE_BOOKINGS, cv, "id = ?", new String[]{String.valueOf(bookingId)});
+        int rows = db.update(TABLE_BOOKINGS, cv, "id = ? AND status = 'CONFIRMED'",
+                new String[]{String.valueOf(bookingId)});
         return rows > 0;
     }
 }

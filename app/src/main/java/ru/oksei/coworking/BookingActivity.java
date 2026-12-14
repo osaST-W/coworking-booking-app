@@ -1,8 +1,11 @@
 package ru.oksei.coworking;
 
 import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.database.sqlite.SQLiteException;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -23,10 +26,14 @@ import java.util.Calendar;
 import java.util.Locale;
 
 import ru.oksei.coworking.database.DatabaseHelper;
+import ru.oksei.coworking.models.Booking;
 import ru.oksei.coworking.models.Workspace;
 import ru.oksei.coworking.utils.QRCodeHelper;
 
 public class BookingActivity extends AppCompatActivity {
+
+    private static final String STATE_DATE = "booking_date";
+    private static final int END_OF_DAY = 24;
 
     private Workspace workspace;
     private DatabaseHelper dbHelper;
@@ -68,6 +75,10 @@ public class BookingActivity extends AppCompatActivity {
 
         initViews();
         bindWorkspaceData();
+        selectedDate = savedInstanceState == null
+                ? formatDate(Calendar.getInstance(Locale.ROOT))
+                : savedInstanceState.getString(STATE_DATE, formatDate(Calendar.getInstance(Locale.ROOT)));
+        showSelectedDate();
         setupSpinners();
         setupDatePicker();
         recalculateTotal();
@@ -97,11 +108,6 @@ public class BookingActivity extends AppCompatActivity {
         tvCapacity.setText("Вместимость: " + workspace.getCapacity() + " чел.");
         tvPrice.setText(String.format("Тариф: %.0f ₽ / час", workspace.getPricePerHour()));
         tvAmenities.setText("Оснащение: " + workspace.getAmenities());
-
-        Calendar calendar = Calendar.getInstance();
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-        selectedDate = sdf.format(calendar.getTime());
-        tvSelectedDate.setText("Дата: " + selectedDate);
     }
 
     private void setupSpinners() {
@@ -139,20 +145,40 @@ public class BookingActivity extends AppCompatActivity {
 
     private void setupDatePicker() {
         btnPickDate.setOnClickListener(v -> {
-            Calendar calendar = Calendar.getInstance();
-            int y = calendar.get(Calendar.YEAR);
-            int m = calendar.get(Calendar.MONTH);
-            int d = calendar.get(Calendar.DAY_OF_MONTH);
-
+            Calendar today = Calendar.getInstance(Locale.ROOT);
+            Calendar date = selectedDate.compareTo(formatDate(today)) < 0
+                    ? today : calendarForSelectedDate();
             DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
-                selectedDate = String.format(Locale.getDefault(), "%04d-%02d-%02d", year, month + 1, dayOfMonth);
-                tvSelectedDate.setText("Дата: " + selectedDate);
-                recalculateTotal();
-            }, y, m, d);
-
-            dialog.getDatePicker().setMinDate(System.currentTimeMillis() - 1000);
+                Calendar pickedDate = Calendar.getInstance(Locale.ROOT);
+                pickedDate.set(year, month, dayOfMonth);
+                selectedDate = formatDate(pickedDate);
+                showSelectedDate();
+            }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH));
+            dialog.getDatePicker().setMinDate(today.getTimeInMillis());
             dialog.show();
         });
+    }
+
+    private Calendar calendarForSelectedDate() {
+        String[] parts = selectedDate.split("-");
+        Calendar date = Calendar.getInstance(Locale.ROOT);
+        date.clear();
+        date.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1, Integer.parseInt(parts[2]));
+        return date;
+    }
+
+    private static String formatDate(Calendar date) {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(date.getTime());
+    }
+
+    private void showSelectedDate() {
+        tvSelectedDate.setText("Дата: " + selectedDate);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_DATE, selectedDate);
     }
 
     private void recalculateTotal() {
@@ -161,45 +187,58 @@ public class BookingActivity extends AppCompatActivity {
     }
 
     private void processBooking() {
-        // Проверка конфликта по дате и времени (409 Conflict check)
-        boolean hasConflict = dbHelper.hasBookingConflict(workspace.getId(), selectedDate, selectedStartHour, selectedDuration);
+        if (selectedStartHour + selectedDuration > END_OF_DAY) {
+            Toast.makeText(this, "Бронь должна закончиться до полуночи или ровно в 00:00",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
 
-        if (hasConflict) {
+        Calendar now = Calendar.getInstance(Locale.ROOT);
+        Calendar start = calendarForSelectedDate();
+        start.set(Calendar.HOUR_OF_DAY, selectedStartHour);
+        if (!start.after(now)) {
+            Toast.makeText(this, "Выберите время начала в будущем", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Calendar previousDay = calendarForSelectedDate();
+        previousDay.add(Calendar.DAY_OF_MONTH, -1);
+        Booking booking;
+        try {
+            booking = dbHelper.createBooking(workspace, selectedDate, formatDate(previousDay),
+                    selectedStartHour, selectedDuration);
+        } catch (SQLiteException e) {
+            Log.e("BookingActivity", "Unable to save booking", e);
+            Toast.makeText(this, "Ошибка при сохранении бронирования", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (booking == null) {
             new AlertDialog.Builder(this)
                     .setTitle("Время занято!")
-                    .setMessage("Выбранный интервал времени уже забронирован другим посетителем. Пожалуйста, выберите другое время или дату.")
+                    .setMessage("Выбранный интервал уже занят. Выберите другое время или дату.")
                     .setPositiveButton("Понятно", null)
                     .setIcon(android.R.drawable.ic_dialog_alert)
                     .show();
             return;
         }
 
-        double total = workspace.getPricePerHour() * selectedDuration;
-        String startTimeStr = String.format(Locale.getDefault(), "%02d:00", selectedStartHour);
-
-        long bookingId = dbHelper.addBooking(workspace.getId(), selectedDate, startTimeStr, selectedDuration, total);
-
-        if (bookingId != -1) {
-            showSuccessDialog(bookingId, startTimeStr, total);
-        } else {
-            Toast.makeText(this, "Ошибка при сохранении бронирования", Toast.LENGTH_SHORT).show();
-        }
+        showSuccessDialog(booking);
     }
 
-    private void showSuccessDialog(long bookingId, String startTime, double total) {
+    private void showSuccessDialog(Booking booking) {
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_qr_pass, null);
         TextView tvDialogDetails = dialogView.findViewById(R.id.tvQrDialogDetails);
         ImageView ivQr = dialogView.findViewById(R.id.ivQrCode);
 
-        String details = "Бронь #" + bookingId + "\n" +
-                workspace.getName() + "\n" +
-                "Дата: " + selectedDate + "\n" +
-                "Время: " + startTime + " (" + selectedDuration + " ч.)\n" +
-                "Сумма: " + String.format("%.0f ₽", total);
+        String details = "Бронь #" + booking.getId() + "\n" +
+                booking.getWorkspaceName() + "\n" +
+                "Дата: " + booking.getBookingDate() + "\n" +
+                "Время: " + booking.getStartTime() + " (" + booking.getDurationHours() + " ч.)\n" +
+                "Сумма: " + String.format("%.0f ₽", booking.getTotalPrice());
         tvDialogDetails.setText(details);
 
-        String qrContent = "OKSEI-COWORK-PASS-ID" + bookingId + "-" + selectedDate + "-" + startTime;
-        Bitmap qrBitmap = QRCodeHelper.generateQRCode(qrContent, 500, 500);
+        Bitmap qrBitmap = QRCodeHelper.generateQRCode(booking.getQrCode(), 500, 500);
         if (qrBitmap != null) {
             ivQr.setImageBitmap(qrBitmap);
         }
@@ -208,6 +247,7 @@ public class BookingActivity extends AppCompatActivity {
                 .setTitle("Бронирование успешно!")
                 .setView(dialogView)
                 .setPositiveButton("В мои бронирования", (dialog, which) -> {
+                    startActivity(new Intent(this, MyBookingsActivity.class));
                     finish();
                 })
                 .setCancelable(false)
