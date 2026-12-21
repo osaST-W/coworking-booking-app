@@ -111,7 +111,8 @@ public class BookingActivity extends AppCompatActivity {
     }
 
     private void setupSpinners() {
-        ArrayAdapter<String> timeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, timeSlots);
+        ArrayAdapter<String> timeAdapter = new ArrayAdapter<>(this, R.layout.item_booking_option, timeSlots);
+        timeAdapter.setDropDownViewResource(R.layout.item_booking_option);
         spinnerTime.setAdapter(timeAdapter);
         spinnerTime.setSelection(1); // 10:00 default
 
@@ -127,7 +128,8 @@ public class BookingActivity extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
-        ArrayAdapter<Integer> durationAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, durationSlots);
+        ArrayAdapter<Integer> durationAdapter = new ArrayAdapter<>(this, R.layout.item_booking_option, durationSlots);
+        durationAdapter.setDropDownViewResource(R.layout.item_booking_option);
         spinnerDuration.setAdapter(durationAdapter);
         spinnerDuration.setSelection(1); // 2 hours default
 
