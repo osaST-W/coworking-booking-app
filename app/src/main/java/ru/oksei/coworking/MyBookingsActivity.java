@@ -3,6 +3,7 @@ package ru.oksei.coworking;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.view.LayoutInflater;
+import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
@@ -28,17 +29,30 @@ public class MyBookingsActivity extends AppCompatActivity implements BookingAdap
     private RecyclerView rvBookings;
     private BookingAdapter adapter;
     private TextView tvEmpty;
+    private boolean activeOnly;
+
+    protected DemoSession.Role requiredRole() {
+        return DemoSession.Role.VISITOR;
+    }
+
+    private boolean isAdmin() {
+        return requiredRole() == DemoSession.Role.ADMIN;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!DemoSession.require(this, requiredRole())) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_my_bookings);
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle("Мои бронирования");
+            getSupportActionBar().setDisplayHomeAsUpEnabled(!isAdmin());
+            getSupportActionBar().setTitle(isAdmin() ? R.string.admin_bookings : R.string.my_bookings);
         }
 
         dbHelper = new DatabaseHelper(this);
@@ -46,19 +60,39 @@ public class MyBookingsActivity extends AppCompatActivity implements BookingAdap
         rvBookings.setLayoutManager(new LinearLayoutManager(this));
         tvEmpty = findViewById(R.id.tvEmptyBookings);
 
+        activeOnly = savedInstanceState != null && savedInstanceState.getBoolean("activeOnly");
         loadBookings();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("activeOnly", activeOnly);
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        if (isAdmin()) {
+            getMenuInflater().inflate(R.menu.admin_menu, menu);
+            menu.findItem(R.id.action_active_only).setChecked(activeOnly);
+        }
+        return true;
     }
 
     private void loadBookings() {
         List<Booking> bookings = dbHelper.getAllBookings();
+        if (activeOnly) {
+            bookings.removeIf(booking -> !"CONFIRMED".equals(booking.getStatus()));
+        }
         if (bookings.isEmpty()) {
+            tvEmpty.setText(activeOnly ? R.string.no_active_bookings : R.string.no_bookings_yet);
             tvEmpty.setVisibility(View.VISIBLE);
             rvBookings.setVisibility(View.GONE);
         } else {
             tvEmpty.setVisibility(View.GONE);
             rvBookings.setVisibility(View.VISIBLE);
             if (adapter == null) {
-                adapter = new BookingAdapter(this, bookings, this);
+                adapter = new BookingAdapter(this, bookings, this, !isAdmin());
                 rvBookings.setAdapter(adapter);
             } else {
                 adapter.updateList(bookings);
@@ -110,6 +144,16 @@ public class MyBookingsActivity extends AppCompatActivity implements BookingAdap
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (isAdmin() && item.getItemId() == R.id.action_sign_out) {
+            DemoSession.signOut(this);
+            return true;
+        }
+        if (isAdmin() && item.getItemId() == R.id.action_active_only) {
+            activeOnly = !item.isChecked();
+            item.setChecked(activeOnly);
+            loadBookings();
+            return true;
+        }
         if (item.getItemId() == android.R.id.home) {
             finish();
             return true;

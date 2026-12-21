@@ -14,4 +14,14 @@
     <string name="select_time">Время начала:</string>
     <string name="select_duration">Длительность (часов):</string>
     <string name="no_bookings_yet">У вас пока нет активных бронирований</string>
+    <string name="login_title">Вход в коворкинг</string>
+    <string name="login_name">Логин</string>
+    <string name="login_password">Пароль</string>
+    <string name="login_submit">Войти</string>
+    <string name="login_invalid">Неверный логин или пароль</string>
+    <string name="demo_accounts">Демо-доступ\nПользователь: user / user123\nАдминистратор: admin / admin123</string>
+    <string name="admin_bookings">Управление бронями</string>
+    <string name="active_only">Только активные</string>
+    <string name="no_active_bookings">Активных бронирований нет</string>
+    <string name="sign_out">Выйти</string>
 </resources>

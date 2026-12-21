@@ -1,7 +1,6 @@
 package ru.oksei.coworking.adapters;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,10 +26,14 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.BookingV
     private List<Booking> bookingList;
     private final OnBookingClickListener listener;
 
-    public BookingAdapter(Context context, List<Booking> bookingList, OnBookingClickListener listener) {
+    private final boolean showPasses;
+
+    public BookingAdapter(Context context, List<Booking> bookingList,
+                          OnBookingClickListener listener, boolean showPasses) {
         this.context = context;
         this.bookingList = bookingList;
         this.listener = listener;
+        this.showPasses = showPasses;
     }
 
     public void updateList(List<Booking> newList) {
@@ -56,12 +59,12 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.BookingV
 
         if ("CONFIRMED".equals(b.getStatus())) {
             holder.tvStatus.setText("АКТИВНО");
-            holder.tvStatus.setTextColor(Color.parseColor("#2E7D32"));
+            holder.tvStatus.setTextColor(context.getColor(R.color.success));
             holder.btnCancel.setVisibility(View.VISIBLE);
-            holder.btnShowQr.setVisibility(View.VISIBLE);
+            holder.btnShowQr.setVisibility(showPasses ? View.VISIBLE : View.GONE);
         } else {
             holder.tvStatus.setText("ОТМЕНЕНО");
-            holder.tvStatus.setTextColor(Color.parseColor("#C62828"));
+            holder.tvStatus.setTextColor(context.getColor(R.color.danger));
             holder.btnCancel.setVisibility(View.GONE);
             holder.btnShowQr.setVisibility(View.GONE);
         }

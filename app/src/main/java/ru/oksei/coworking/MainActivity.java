@@ -31,6 +31,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!DemoSession.require(this, DemoSession.Role.VISITOR)) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_main);
 
         Toolbar toolbar = findViewById(R.id.toolbar);
@@ -79,7 +83,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        loadWorkspaces();
+        if (dbHelper != null) {
+            loadWorkspaces();
+        }
     }
 
     @Override
@@ -90,6 +96,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_sign_out) {
+            DemoSession.signOut(this);
+            return true;
+        }
         if (item.getItemId() == R.id.action_my_bookings) {
             startActivity(new Intent(this, MyBookingsActivity.class));
             return true;

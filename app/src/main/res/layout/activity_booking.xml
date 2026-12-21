@@ -234,7 +234,7 @@
                 android:textSize="16sp"
                 app:cornerRadius="12dp"
                 android:backgroundTint="@color/accent"
-                android:textColor="@color/white" />
+                android:textColor="@color/primary_dark" />
 
         </LinearLayout>
     </ScrollView>

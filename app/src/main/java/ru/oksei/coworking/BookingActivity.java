@@ -55,6 +55,10 @@ public class BookingActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!DemoSession.require(this, DemoSession.Role.VISITOR)) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_booking);
 
         Toolbar toolbar = findViewById(R.id.toolbar);

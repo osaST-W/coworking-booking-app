@@ -21,6 +21,7 @@ import ru.oksei.coworking.models.Workspace;
 public class BookingOptionsTest {
     @Test
     public void displaysSelectedValuesAndRecalculatesPrice() {
+        assertTrue(DemoSession.signIn("user", "user123"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         Intent intent = new Intent(context, BookingActivity.class)
                 .putExtra("workspace", new Workspace(1, "Стол", "Open Space",

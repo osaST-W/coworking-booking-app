@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#123A37</color>
-    <color name="primary_dark">#0C2A2A</color>
-    <color name="primary_light">#31564F</color>
-    <color name="accent">#17654E</color>
-    <color name="accent_light">#E6F3EB</color>
-    <color name="bg_light">#F3F8F6</color>
-    <color name="card_bg">#FFFFFF</color>
-    <color name="text_primary">#142F2C</color>
-    <color name="text_secondary">#4B625D</color>
-    <color name="border_color">#D5E4DD</color>
-    <color name="success">#227051</color>
-    <color name="danger">#A63542</color>
+    <color name="primary">#184235</color>
+    <color name="primary_dark">#0D211B</color>
+    <color name="primary_light">#A6C3B4</color>
+    <color name="accent">#F3CC81</color>
+    <color name="accent_light">#293F35</color>
+    <color name="bg_light">#101D19</color>
+    <color name="card_bg">#1C3028</color>
+    <color name="text_primary">#F5F2E6</color>
+    <color name="text_secondary">#BDCEC5</color>
+    <color name="border_color">#40594D</color>
+    <color name="success">#8ADBAB</color>
+    <color name="danger">#FFAAA7</color>
     <color name="white">#FFFFFF</color>
     <color name="winter_gold">#E7BF75</color>
 </resources>
